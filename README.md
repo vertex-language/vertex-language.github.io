@@ -7,15 +7,15 @@ The installers for [Vertex](https://github.com/vertex-language/vertex), served b
 curl -fsSL https://vertex-language.github.io/install.sh | sh
 ```
 
-```powershell
-# Windows (PowerShell)
-irm https://vertex-language.github.io/install.ps1 | iex
-```
+On Windows, use [WSL](https://learn.microsoft.com/windows/wsl/install) and the
+command above for now: vsc can't link programs on Windows yet. `install.ps1` is
+ready for when it can (`irm https://vertex-language.github.io/install.ps1 | iex`);
+until a release has Windows builds, it stops and points at WSL.
 
-Both download the release archive for your platform from
+`install.sh` downloads the release archive for your platform from
 [vertex-language/vertex releases](https://github.com/vertex-language/vertex/releases),
 check it against the release's `SHA256SUMS.txt`, install `vertex`, `vsc` and the
-standard library into `~/.vertex` (`$HOME\.vertex` on Windows), build the
+standard library into `~/.vertex`, build the
 standard library's metadata, and add `~/.vertex/bin` to your `PATH`.
 
 | Setting | Default | |
@@ -33,3 +33,7 @@ To uninstall, delete `~/.vertex` (and the line the installer added to your shell
 Releases are built and published by
 [`release.yml`](https://github.com/vertex-language/vertex/blob/main/.github/workflows/release.yml)
 in the vertex repository when a version tag is pushed.
+
+`.github/workflows/test.yml` runs both installers on every supported platform
+on each push and weekly, including a tampered-checksum check and Alpine (musl,
+which the glibc builds don't support: the installer says so and stops).

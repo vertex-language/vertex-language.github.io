@@ -54,6 +54,10 @@ detect_platform() {
         aarch64 | arm64) arch=aarch64 ;;
         *) err "no Vertex release for $(uname -m) yet" ;;
     esac
+    # The Linux builds link against glibc: they can't run on musl systems such as Alpine.
+    if [ "$os" = linux ] && { ls /lib/ld-musl-* > /dev/null 2>&1 || ldd --version 2>&1 | grep -qi musl; }; then
+        err "the Linux builds need glibc, and this system uses musl (Alpine?): build from source instead, see https://github.com/vertex-language/vertex#build-from-source"
+    fi
     # A shell under Rosetta reports x86_64 on Apple silicon: use the native build.
     if [ "$os" = darwin ] && [ "$arch" = x86_64 ] && [ "$(sysctl -n hw.optional.arm64 2> /dev/null || echo 0)" = 1 ]; then
         arch=aarch64

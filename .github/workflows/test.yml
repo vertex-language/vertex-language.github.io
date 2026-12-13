@@ -1,0 +1,144 @@
+# Runs the installers against the latest vertex release on every platform they
+# support: on each push, by hand, and weekly (to catch a broken release).
+name: Test the installers
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  sh:
+    name: install.sh (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install, as `curl … | sh` does
+        run: VERTEX_NO_MODIFY_PATH=1 sh < install.sh
+
+      - name: Run a program
+        run: |
+          export PATH="$HOME/.vertex/bin:$PATH"
+          vertex --version
+          mkdir -p "$RUNNER_TEMP/smoke" && cd "$RUNNER_TEMP/smoke"
+          printf 'package main\n\nfunc main() {\n    println("Hello, Vertex!")\n}\n' > hello.vs
+          out=$(vertex run hello.vs)
+          echo "$out"
+          [ "$out" = "Hello, Vertex!" ]
+
+      - name: A bad checksum stops the install
+        run: |
+          sed 's/got="$(sha256 "$tmp\/$archive")"/got=bad/' install.sh > bad.sh
+          grep -q 'got=bad' bad.sh
+          if HOME="$RUNNER_TEMP/bad" sh bad.sh; then echo "::error::installed despite a bad checksum"; exit 1; fi
+          [ ! -e "$RUNNER_TEMP/bad/.vertex" ]
+
+      - name: The profile line is added once
+        run: |
+          home="$RUNNER_TEMP/profile"
+          mkdir -p "$home"
+          HOME="$home" SHELL=/bin/bash sh install.sh
+          HOME="$home" SHELL=/bin/bash sh install.sh
+          profile="$home/.bashrc"; [ "$(uname -s)" = Darwin ] && profile="$home/.bash_profile"
+          [ "$(grep -c 'added by the Vertex installer' "$profile")" = 1 ]
+
+  alpine:
+    name: install.sh refuses musl (alpine)
+    runs-on: ubuntu-24.04
+    container: alpine:3.21
+    steps:
+      # actions/checkout needs glibc, so fetch the script at this commit instead.
+      - name: Refuses with a clear message
+        run: |
+          wget -qO install.sh "https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/install.sh"
+          if sh install.sh 2> err.txt; then echo "::error::installed glibc binaries on musl"; exit 1; fi
+          cat err.txt
+          grep -q musl err.txt
+
+  ps1:
+    name: install.ps1 (${{ matrix.runner }}, ${{ matrix.shell }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-2022, shell: powershell, vsarch: x64, asset: vertex-windows-x86_64.zip }   # Windows PowerShell 5.1
+          - { runner: windows-2022, shell: pwsh, vsarch: x64, asset: vertex-windows-x86_64.zip }         # PowerShell 7
+          - { runner: windows-11-arm, shell: pwsh, vsarch: arm64, asset: vertex-windows-aarch64.zip }
+    steps:
+      - uses: actions/checkout@v5
+
+      # Until vsc links on Windows, releases have no Windows build, and the
+      # installer has to say so (pointing at WSL) instead of failing obscurely.
+      - name: Does the latest release have a Windows build?
+        id: release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $assets = gh api repos/vertex-language/vertex/releases/latest --jq '.assets[].name'
+          $has = [bool]($assets -contains "vertex-windows-x86_64.zip")
+          "windows=$($has.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          Write-Output "Windows build in the latest release: $has"
+
+      - name: Without a Windows build, the installer points at WSL
+        if: steps.release.outputs.windows != 'true'
+        shell: ${{ matrix.shell }}
+        run: |
+          $env:VERTEX_NO_MODIFY_PATH = "1"
+          $msg = $null
+          try { Get-Content -Raw install.ps1 | Invoke-Expression } catch { $msg = $_.Exception.Message }
+          Write-Output $msg
+          if (-not $msg -or $msg -notmatch "WSL") { throw "expected the installer to stop and point at WSL" }
+
+      - name: Install, as `irm … | iex` does
+        if: steps.release.outputs.windows == 'true'
+        shell: ${{ matrix.shell }}
+        run: |
+          $env:VERTEX_NO_MODIFY_PATH = "1"
+          Get-Content -Raw install.ps1 | Invoke-Expression
+
+      # vsc runs `link.exe` from PATH: load the MSVC environment first.
+      - name: Run a program
+        if: steps.release.outputs.windows == 'true'
+        shell: ${{ matrix.shell }}
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" ${{ matrix.vsarch }} > nul && set" | ForEach-Object {
+            if ($_ -match "^([^=]+)=(.*)$") { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2] }
+          }
+          $bin = Join-Path $HOME ".vertex\bin"
+          & "$bin\vertex.exe" --version
+          $smoke = Join-Path $env:RUNNER_TEMP "smoke"
+          New-Item -ItemType Directory -Force $smoke | Out-Null
+          Set-Location $smoke
+          Set-Content -Path hello.vs -Value "package main`n`nfunc main() {`n    println(`"Hello, Vertex!`")`n}`n" -NoNewline
+          $out = & "$bin\vertex.exe" run hello.vs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Output $out
+          if ("$out".Trim() -ne "Hello, Vertex!") { Write-Error "unexpected output: $out"; exit 1 }
+
+      - name: A bad checksum stops the install
+        if: steps.release.outputs.windows == 'true'
+        shell: ${{ matrix.shell }}
+        run: |
+          $bad = (Get-Content -Raw install.ps1) -replace '\$got = \(Get-FileHash', '$got = "bad"; $null = (Get-FileHash'
+          if ($bad -notmatch '\$got = "bad"') { throw "the test's replacement didn't apply" }
+          $env:VERTEX_HOME = Join-Path $env:RUNNER_TEMP "bad"
+          $env:VERTEX_NO_MODIFY_PATH = "1"
+          $failed = $false
+          try { $bad | Invoke-Expression } catch { $failed = $true; Write-Output $_.Exception.Message }
+          if (-not $failed) { throw "installed despite a bad checksum" }
+          if (Test-Path (Join-Path $env:VERTEX_HOME "bin\vertex.exe")) { throw "files were installed" }

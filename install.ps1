@@ -50,11 +50,24 @@ function Install-Vertex {
             Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA256SUMS.txt" -OutFile (Join-Path $tmp "SHA256SUMS.txt")
         } catch {
             if ($arch -eq "aarch64" -and -not $env:VERTEX_VERSION) {
-                Say "no ARM64 build in this release; using the x64 build, which Windows runs emulated"
+                Say "no ARM64 build in this release; trying the x64 build, which Windows runs emulated"
                 $arch = "x86_64"; $name = "vertex-windows-x86_64"; $archive = "$name.zip"
-                Invoke-WebRequest -UseBasicParsing -Uri "$base/$archive" -OutFile (Join-Path $tmp $archive)
-                Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA256SUMS.txt" -OutFile (Join-Path $tmp "SHA256SUMS.txt")
+                try {
+                    Invoke-WebRequest -UseBasicParsing -Uri "$base/$archive" -OutFile (Join-Path $tmp $archive)
+                    Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA256SUMS.txt" -OutFile (Join-Path $tmp "SHA256SUMS.txt")
+                } catch {
+                    throw ("vertex-install: release $version has no Windows build yet: vsc can't link programs on Windows so far. " +
+                        "Use Vertex in WSL for now: run 'wsl --install', then in the Linux shell: " +
+                        "curl -fsSL https://vertex-language.github.io/install.sh | sh")
+                }
             } else {
+                $status = $null
+                try { $status = [int] $_.Exception.Response.StatusCode } catch {}
+                if ($status -eq 404) {
+                    throw ("vertex-install: release $version has no Windows build yet: vsc can't link programs on Windows so far. " +
+                        "Use Vertex in WSL for now: run 'wsl --install', then in the Linux shell: " +
+                        "curl -fsSL https://vertex-language.github.io/install.sh | sh")
+                }
                 throw "vertex-install: couldn't download $base/$archive ($($_.Exception.Message))"
             }
         }
