@@ -92,53 +92,25 @@ jobs:
           "windows=$($has.ToString().ToLower())" >> $env:GITHUB_OUTPUT
           Write-Output "Windows build in the latest release: $has"
 
+      # Each test is a script, run by the shell under test (Windows PowerShell 5.1 or pwsh).
       - name: Without a Windows build, the installer points at WSL
         if: steps.release.outputs.windows != 'true'
-        shell: ${{ matrix.shell }}
-        run: |
-          $env:VERTEX_NO_MODIFY_PATH = "1"
-          $msg = $null
-          try { Get-Content -Raw install.ps1 | Invoke-Expression } catch { $msg = $_.Exception.Message }
-          Write-Output $msg
-          if (-not $msg -or $msg -notmatch "WSL") { throw "expected the installer to stop and point at WSL" }
+        shell: pwsh
+        run: '& ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File .github/tests/wsl-message.ps1'
 
       - name: Install, as `irm … | iex` does
         if: steps.release.outputs.windows == 'true'
-        shell: ${{ matrix.shell }}
-        run: |
-          $env:VERTEX_NO_MODIFY_PATH = "1"
-          Get-Content -Raw install.ps1 | Invoke-Expression
+        shell: pwsh
+        run: '& ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File .github/tests/install.ps1'
 
-      # vsc runs `link.exe` from PATH: load the MSVC environment first.
       - name: Run a program
         if: steps.release.outputs.windows == 'true'
-        shell: ${{ matrix.shell }}
-        run: |
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
-          $vs = & $vswhere -latest -products * -property installationPath
-          cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" ${{ matrix.vsarch }} > nul && set" | ForEach-Object {
-            if ($_ -match "^([^=]+)=(.*)$") { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2] }
-          }
-          $bin = Join-Path $HOME ".vertex\bin"
-          & "$bin\vertex.exe" --version
-          $smoke = Join-Path $env:RUNNER_TEMP "smoke"
-          New-Item -ItemType Directory -Force $smoke | Out-Null
-          Set-Location $smoke
-          Set-Content -Path hello.vs -Value "package main`n`nfunc main() {`n    println(`"Hello, Vertex!`")`n}`n" -NoNewline
-          $out = & "$bin\vertex.exe" run hello.vs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Write-Output $out
-          if ("$out".Trim() -ne "Hello, Vertex!") { Write-Error "unexpected output: $out"; exit 1 }
+        shell: pwsh
+        env:
+          VSARCH: ${{ matrix.vsarch }}
+        run: '& ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File .github/tests/run-program.ps1'
 
       - name: A bad checksum stops the install
         if: steps.release.outputs.windows == 'true'
-        shell: ${{ matrix.shell }}
-        run: |
-          $bad = (Get-Content -Raw install.ps1) -replace '\$got = \(Get-FileHash', '$got = "bad"; $null = (Get-FileHash'
-          if ($bad -notmatch '\$got = "bad"') { throw "the test's replacement didn't apply" }
-          $env:VERTEX_HOME = Join-Path $env:RUNNER_TEMP "bad"
-          $env:VERTEX_NO_MODIFY_PATH = "1"
-          $failed = $false
-          try { $bad | Invoke-Expression } catch { $failed = $true; Write-Output $_.Exception.Message }
-          if (-not $failed) { throw "installed despite a bad checksum" }
-          if (Test-Path (Join-Path $env:VERTEX_HOME "bin\vertex.exe")) { throw "files were installed" }
+        shell: pwsh
+        run: '& ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File .github/tests/bad-checksum.ps1'
