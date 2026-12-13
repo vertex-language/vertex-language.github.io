@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install Vertex</title>
+<style>
+  :root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --bg: #ffffff; --code: #f2f2f5; --accent: #5b4bdb; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #f2f2f5; --muted: #a1a1a6; --bg: #111114; --code: #1e1e24; --accent: #9d92ff; } }
+  body { margin: 0; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+  main { max-width: 44rem; margin: 0 auto; padding: 4rem 1.5rem; }
+  h1 { font-size: 2rem; margin: 0 0 .25rem; }
+  h2 { font-size: 1.05rem; margin: 2rem 0 .5rem; }
+  p { margin: .5rem 0; color: var(--muted); }
+  pre { background: var(--code); padding: .9rem 1rem; border-radius: 8px; overflow-x: auto; margin: .5rem 0; }
+  code { font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--fg); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Install Vertex</h1>
+  <p>One command installs <code>vertex</code>, <code>vsc</code> and the standard library into <code>~/.vertex</code>.</p>
+
+  <h2>macOS and Linux</h2>
+  <pre><code>curl -fsSL https://vertex-language.github.io/install.sh | sh</code></pre>
+  <p>On Linux, vertex links through the system C compiler: install <code>cc</code> too (Debian and Ubuntu: <code>sudo apt install build-essential</code>).</p>
+
+  <h2>Windows (PowerShell)</h2>
+  <pre><code>irm https://vertex-language.github.io/install.ps1 | iex</code></pre>
+  <p>vertex links with the MSVC linker, from the Visual Studio Build Tools.</p>
+
+  <h2>Check it works</h2>
+  <pre><code>vertex --version</code></pre>
+
+  <p>Read the scripts first: <a href="install.sh">install.sh</a>, <a href="install.ps1">install.ps1</a>.
+  Releases and checksums: <a href="https://github.com/vertex-language/vertex/releases">vertex-language/vertex</a>.
+  Learn the language: <a href="https://github.com/vertex-language/vertex-language">vertex-language/vertex-language</a>.</p>
+</main>
+</body>
+</html>
