@@ -73,30 +73,29 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: windows-2022, shell: powershell, vsarch: x64, asset: vertex-windows-x86_64.zip }   # Windows PowerShell 5.1
-          - { runner: windows-2022, shell: pwsh, vsarch: x64, asset: vertex-windows-x86_64.zip }         # PowerShell 7
-          - { runner: windows-11-arm, shell: pwsh, vsarch: arm64, asset: vertex-windows-aarch64.zip }
+          - { runner: windows-2022, shell: powershell, asset: vertex-windows-x86_64.zip }   # Windows PowerShell 5.1
+          - { runner: windows-2022, shell: pwsh, asset: vertex-windows-x86_64.zip }         # PowerShell 7
+          - { runner: windows-11-arm, shell: pwsh, asset: vertex-windows-aarch64.zip }
     steps:
       - uses: actions/checkout@v5
 
-      # Until vsc links on Windows, releases have no Windows build, and the
-      # installer has to say so (pointing at WSL) instead of failing obscurely.
-      - name: Does the latest release have a Windows build?
+      # Windows on ARM builds are optional: test them only when the latest
+      # release has one.
+      - name: Does the latest release have this Windows build?
         id: release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $assets = gh api repos/vertex-language/vertex/releases/latest --jq '.assets[].name'
-          $has = [bool]($assets -contains "vertex-windows-x86_64.zip")
+          $has = [bool]($assets -contains "${{ matrix.asset }}")
           "windows=$($has.ToString().ToLower())" >> $env:GITHUB_OUTPUT
-          Write-Output "Windows build in the latest release: $has"
+          Write-Output "${{ matrix.asset }} in the latest release: $has"
 
       # Each test is a script, run by the shell under test (Windows PowerShell 5.1 or pwsh).
-      - name: Without a Windows build, the installer points at WSL
-        if: steps.release.outputs.windows != 'true'
+      - name: A release without a Windows build stops the install
         shell: pwsh
-        run: '& ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File .github/tests/wsl-message.ps1'
+        run: '& ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File .github/tests/old-release.ps1'
 
       - name: Install, as `irm … | iex` does
         if: steps.release.outputs.windows == 'true'
@@ -106,8 +105,6 @@ jobs:
       - name: Run a program
         if: steps.release.outputs.windows == 'true'
         shell: pwsh
-        env:
-          VSARCH: ${{ matrix.vsarch }}
         run: '& ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File .github/tests/run-program.ps1'
 
       - name: A bad checksum stops the install

@@ -1,10 +1,5 @@
-# vsc runs `link.exe` from PATH: load the MSVC environment ($env:VSARCH: x64 or arm64) first.
+# Builds and runs a program: vsc links it itself, with no Visual Studio environment.
 $ErrorActionPreference = "Stop"
-$vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
-$vs = & $vswhere -latest -products * -property installationPath
-cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" $env:VSARCH > nul && set" | ForEach-Object {
-    if ($_ -match "^([^=]+)=(.*)$") { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2] }
-}
 $bin = Join-Path $HOME ".vertex\bin"
 & "$bin\vertex.exe" --version
 $smoke = Join-Path $env:RUNNER_TEMP "smoke"

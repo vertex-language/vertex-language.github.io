@@ -7,10 +7,12 @@ The installers for [Vertex](https://github.com/vertex-language/vertex), served b
 curl -fsSL https://vertex-language.github.io/install.sh | sh
 ```
 
-On Windows, use [WSL](https://learn.microsoft.com/windows/wsl/install) and the
-command above for now: vsc can't link programs on Windows yet. `install.ps1` is
-ready for when it can (`irm https://vertex-language.github.io/install.ps1 | iex`);
-until a release has Windows builds, it stops and points at WSL.
+```powershell
+# Windows (PowerShell 5.1 or 7)
+irm https://vertex-language.github.io/install.ps1 | iex
+```
+
+`vsc` links Windows programs itself, so neither installer needs Visual Studio.
 
 `install.sh` downloads the release archive for your platform from
 [vertex-language/vertex releases](https://github.com/vertex-language/vertex/releases),

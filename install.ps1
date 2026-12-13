@@ -56,17 +56,15 @@ function Install-Vertex {
                     Invoke-WebRequest -UseBasicParsing -Uri "$base/$archive" -OutFile (Join-Path $tmp $archive)
                     Invoke-WebRequest -UseBasicParsing -Uri "$base/SHA256SUMS.txt" -OutFile (Join-Path $tmp "SHA256SUMS.txt")
                 } catch {
-                    throw ("vertex-install: release $version has no Windows build yet: vsc can't link programs on Windows so far. " +
-                        "Use Vertex in WSL for now: run 'wsl --install', then in the Linux shell: " +
-                        "curl -fsSL https://vertex-language.github.io/install.sh | sh")
+                    throw ("vertex-install: release $version has no Windows build: it's from before Windows support. " +
+                        "Install the latest release instead (leave VERTEX_VERSION unset).")
                 }
             } else {
                 $status = $null
                 try { $status = [int] $_.Exception.Response.StatusCode } catch {}
                 if ($status -eq 404) {
-                    throw ("vertex-install: release $version has no Windows build yet: vsc can't link programs on Windows so far. " +
-                        "Use Vertex in WSL for now: run 'wsl --install', then in the Linux shell: " +
-                        "curl -fsSL https://vertex-language.github.io/install.sh | sh")
+                    throw ("vertex-install: release $version has no Windows build: it's from before Windows support. " +
+                        "Install the latest release instead (leave VERTEX_VERSION unset).")
                 }
                 throw "vertex-install: couldn't download $base/$archive ($($_.Exception.Message))"
             }
@@ -114,14 +112,7 @@ function Install-Vertex {
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $tmp
     }
 
-    # vsc links with the MSVC linker (link.exe), from Visual Studio or its Build Tools.
-    $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
-    $hasMsvc = (Get-Command link.exe -ErrorAction SilentlyContinue) -or
-        ((Test-Path $vswhere) -and (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath))
-    if (-not $hasMsvc) {
-        Say "warning: vertex links programs with the MSVC linker, which isn't installed. Install the Visual Studio Build Tools with the C++ workload:"
-        Say "    winget install Microsoft.VisualStudio.2022.BuildTools --override `"--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --passive`""
-    }
+    # vsc links programs itself, against the system DLLs: no Visual Studio needed.
 
     $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
     $entries = @(); if ($userPath) { $entries = $userPath -split ";" | Where-Object { $_ } }
